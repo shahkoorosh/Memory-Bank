@@ -78,10 +78,10 @@ Convert a complex request, `/plan`, or `/grill-me` session into verified, atomic
    ```
 
    - Register rows in `memory-bank/tasks/_index.md` and update `memory-bank/activeContext.md` (max 40 lines).
-   - Run:
+   - Run (using the `CLI:` command injected by `SessionStart`, or resolving [scripts/mb.mjs](../../scripts/mb.mjs) relative to this skill):
      ```bash
-     node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs sync "<workspaceDir>"
-     node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs check "<workspaceDir>"
+     node "<path-to-mb.mjs>" sync "<workspaceDir>"
+     node "<path-to-mb.mjs>" check "<workspaceDir>"
      ```
 
 6. **Stage 5 — Enter Conductor–Executor Dispatch Loop:**

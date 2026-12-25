@@ -43,4 +43,4 @@
 - `memory-bank/feedback.md` — Agent corrections and preferences (always read, max 40 rows).
 - `memory-bank/ideas.md` — Verbatim user backlog (`I-001+`, read on demand).
 - `memory-bank/ISSUES.md` — Out-of-scope bug/gap quarantine (`ISSUE-001+`, checked at start & close).
-- CLI: `node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs <init|migrate|check|sync|add-idea|add-issue|archive>`
+- CLI: `mb.mjs` (path injected by Memory Bank `SessionStart` hook, or `scripts/mb.mjs` inside the plugin directory)

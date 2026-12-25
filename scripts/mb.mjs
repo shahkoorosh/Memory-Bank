@@ -13,6 +13,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -413,6 +414,21 @@ function nextSequentialId(text, prefix) {
 // Subcommands
 // ---------------------------------------------------------------------------
 
+function getResolvedCliCommand() {
+  return `node "${__filename.replace(/\\/g, '/')}"`;
+}
+
+function isStrictGlobalEnabled() {
+  try {
+    const configPath = process.env.MB_CONFIG_PATH || path.join(os.homedir(), '.gemini', 'memory-bank.json');
+    if (!exists(configPath)) return false;
+    const parsed = JSON.parse(readText(configPath));
+    return parsed && parsed.strictGlobal === true;
+  } catch {
+    return false;
+  }
+}
+
 function cmdHookSessionStart() {
   try {
     const raw = fs.readFileSync(0, 'utf8').trim();
@@ -434,13 +450,33 @@ function cmdHookSessionStart() {
       }
     }
 
+    const strictGlobal = isStrictGlobalEnabled();
+    const cliCmd = getResolvedCliCommand();
+
     if (!workspaceRoot) {
+      if (strictGlobal) {
+        const notice = `[Memory Bank] Strict Global Mode active (memory-bank.json). Full S/M/L gates, ASD-STE100 outputs, and Senior Code Review apply to all coding tasks.\nCLI: ${cliCmd}`;
+        process.stdout.write(
+          JSON.stringify({
+            injectSteps: [
+              {
+                systemMessage: {
+                  systemMessage: notice,
+                },
+              },
+            ],
+          }),
+        );
+        return;
+      }
       process.stdout.write('{}');
       return;
     }
 
     const mbDir = path.join(workspaceRoot, 'memory-bank');
-    const sections = [`[Memory Bank Context — ${path.basename(workspaceRoot)}]`];
+    const headerLines = [`[Memory Bank Context — ${path.basename(workspaceRoot)}]`, `CLI: ${cliCmd}`];
+    if (strictGlobal) headerLines.push('Mode: Strict Global');
+    const sections = [headerLines.join('\n')];
 
     // 1. Phase summary + active tasks
     const indexPath = path.join(mbDir, 'tasks', '_index.md');

@@ -23,8 +23,9 @@ Verify work strictly, run Senior Engineering Code Review, enforce the blocker an
    - Confirm the output matches expected results.
 
 3. **Run Blocker & Dependency Check (if in a Memory Bank repo):**
+   Use the `CLI:` command injected by `SessionStart`, or resolve [scripts/mb.mjs](../../scripts/mb.mjs) relative to this skill.
    ```bash
-   node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs check "<workspaceDir>" --task <TASK-ID>
+   node "<path-to-mb.mjs>" check "<workspaceDir>" --task <TASK-ID>
    ```
    - Never mark a task `Done` while `ISSUES.md` has an open `blocker` assigned to `<TASK-ID>`.
    - Resolve or ask the user to reassign any blocker first.
@@ -44,13 +45,13 @@ Verify work strictly, run Senior Engineering Code Review, enforce the blocker an
    - If the session produced durable corrections, preferences, or retrospective lessons, append concise one-line rows to `memory-bank/feedback.md`. If `feedback.md` exceeds 40 rows, consolidate duplicates and move originals to `memory-bank/tasks/archive/feedback-archive.md`.
    - Sync rollups and verify clean state:
      ```bash
-     node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs sync "<workspaceDir>"
-     node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs check "<workspaceDir>"
+     node "<path-to-mb.mjs>" sync "<workspaceDir>"
+     node "<path-to-mb.mjs>" check "<workspaceDir>"
      ```
 
 6. **Archive Completed Phase (if all tasks in the phase are `Done` or `Cancelled`):**
    ```bash
-   node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs archive "<workspaceDir>" <PHASE>
+   node "<path-to-mb.mjs>" archive "<workspaceDir>" <PHASE>
    ```
 
 7. **Emit ASD-STE100 Task Completion Summary:**

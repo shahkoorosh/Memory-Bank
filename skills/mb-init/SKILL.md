@@ -11,9 +11,11 @@ Scaffold the consolidated 8-file `memory-bank/` directory and a lean project `AG
 
 ## Steps
 
+Use the `CLI:` command injected by `SessionStart`, or resolve [scripts/mb.mjs](../../scripts/mb.mjs) relative to this skill file.
+
 1. **Run the deterministic scaffold script:**
    ```bash
-   node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs init "<workspaceDir>" --name "<Project Name>"
+   node "<path-to-mb.mjs>" init "<workspaceDir>" --name "<Project Name>"
    ```
    Do not pass `--force` unless the user explicitly asks to overwrite existing Memory Bank files.
 
@@ -29,7 +31,7 @@ Scaffold the consolidated 8-file `memory-bank/` directory and a lean project `AG
 
 4. **Validate the scaffold:**
    ```bash
-   node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs check "<workspaceDir>"
+   node "<path-to-mb.mjs>" check "<workspaceDir>"
    ```
    Fix any errors or warnings before finishing.
 
@@ -44,10 +46,10 @@ For older 10-file `memory-bank/` repos (`projectbrief.md`, `productContext.md`, 
 
 1. Preview actions safely:
    ```bash
-   node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs migrate "<workspaceDir>" --name "<Project Name>" --dry-run
+   node "<path-to-mb.mjs>" migrate "<workspaceDir>" --name "<Project Name>" --dry-run
    ```
 2. Run the lossless migration (backs up originals to `memory-bank/v1-backup/<timestamp>/`, merges docs into `project.md` and `architecture.md`, retires `progress.md`, upgrades `tasks/_index.md`, and replaces bloated legacy `AGENTS.md`):
    ```bash
-   node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs migrate "<workspaceDir>" --name "<Project Name>"
+   node "<path-to-mb.mjs>" migrate "<workspaceDir>" --name "<Project Name>"
    ```
 3. Move any custom project rules from `memory-bank/v1-backup/<timestamp>/AGENTS.md` into the new `AGENTS.md`, then verify with `mb.mjs check "<workspaceDir>"`.
