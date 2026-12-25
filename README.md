@@ -17,18 +17,17 @@
 
 ---
 
-## Why Memory Bank v2?
+## Why Memory Bank?
 
-Classic prompt-based Memory Banks break down on real projects: giant rule files get truncated, counts drift across duplicate files, and every bug fix pays the same planning tax as a full architecture rewrite.
+Prompt-only Memory Banks break down on real projects: giant rule files get truncated, counts drift across duplicate files, and every small bug fix pays the same planning tax as a full architecture rewrite.
 
-| Challenge | Classic / v1 Memory Bank | Memory Bank v2 (This Plugin) |
+| Challenge | Prompt-Only Memory Banks | Memory Bank Plugin |
 |---|---|---|
 | **Context budget** | 25 KB+ monolithic rule (hits 24 KB truncation cliff) | **~4.2 KB always-on kernel** + on-demand skills |
-| **File overlap** | 10 files with 3× duplicated task status | **8 zero-overlap files** + auto-computed `_index.md` rollups |
+| **File overlap** | Duplicate status tracking across multiple docs | **8 zero-overlap files** + auto-computed `_index.md` rollups |
 | **Enforcement** | 100% LLM obedience | **Deterministic `SessionStart` hook + Node.js CLI validator** |
 | **Planning & review** | Fights `/plan`, `/grill-me`, and Orchestrator mode | **Pairs natively** with `/plan`, `/grill-me`, and Conductor–Executor loops |
 | **Output clarity** | Free-form walls of text | **80% ASD-STE100** structured Plan Gates and Task Summaries |
-| **Legacy projects** | Manual rewrite required | **Lossless `mb.mjs migrate`** with automatic `v1-backup/` |
 
 ---
 
@@ -48,8 +47,6 @@ git clone https://github.com/shahkoorosh/Memory-Bank.git "$HOME\.gemini\config\p
 
 After cloning, manage or toggle the plugin anytime from **Customizations → Plugins → Memory Bank** in Antigravity.
 
-> **Upgrading from an older global `GEMINI.md` or `config/AGENTS.md` rule?** Back up and remove those standalone files so they do not duplicate `rules/AGENTS.md`.
-
 ### Requirements
 - **Antigravity** (with plugin & hook support)
 - **Node.js 18+** (uses only built-in `node:fs`, `node:path`, `node:child_process`, `node:url`)
@@ -59,7 +56,7 @@ After cloning, manage or toggle the plugin anytime from **Customizations → Plu
 
 ## Quick Start
 
-### 1. Initialize a new project
+### 1. Initialize a project
 Ask Antigravity:
 > *"Initialize Memory Bank for this project"*
 
@@ -70,21 +67,7 @@ node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs init /path/to/project -
 
 This creates a lean project `AGENTS.md` (max 120 lines) plus the consolidated 8-file `memory-bank/` folder.
 
-### 2. Migrate an existing v1 (10-file) Memory Bank project
-Preview first (read-only):
-```bash
-node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs migrate /path/to/project --name "My App" --dry-run
-```
-Then migrate losslessly:
-```bash
-node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs migrate /path/to/project --name "My App"
-```
-- Backs up your original `memory-bank/` and `AGENTS.md` to `memory-bank/v1-backup/<timestamp>/`.
-- Merges `projectbrief.md` + `productContext.md` → `project.md`, and `systemPatterns.md` + `techContext.md` → `architecture.md` verbatim.
-- Retires `progress.md` (replaced by auto-computed `<!-- mb:summary -->` rollups in `tasks/_index.md`).
-- Replaces bloated legacy pasted `AGENTS.md` rules with the lean v2 template while leaving custom project `AGENTS.md` files untouched.
-
-### 3. Plan, execute, and close tasks
+### 2. Plan, execute, and close tasks
 - **Always active:** You do not need to remember `/plan` or `/grill-me`. Any natural-language planning request (*"make a plan for X"*, *"design Y"*) automatically triggers the full Tier `L` workflow (`mb-plan`).
 - **With `/grill-me`:** The interview runs as Stage 1 (>96% confidence) with no duplicate questions, then flows directly into the Ranked Risk Matrix, ASD-STE100 Plan Gate, and task decomposition.
 - **With `/plan`:** `mb-plan` finishes all gates before handoff and writes executable task handoff packets into `memory-bank/tasks/`.
@@ -116,7 +99,7 @@ Every **Plan Gate** and **Task Completion Summary** uses active voice, max 20–
 - **Plan Gate headings:** `What it is` · `Impact of choices` · `End result`
 - **Task Summary headings:** `What changed` · `How it was verified` · `What is next` (+ Commit SHA and phase `X/Y` count in Memory Bank repos)
 
-### Consolidated 8-File Memory Bank Layout
+### 8-File Memory Bank Layout
 
 ```text
 memory-bank/
@@ -148,7 +131,6 @@ node ~/.gemini/config/plugins/memory-bank/scripts/mb.mjs <command> [args]
 |---|---|
 | `hook-session-start` | Triggered automatically by `hooks.json`. Exits silently (`{}`) if no `memory-bank/` exists; otherwise injects active phase summary, active tasks, open blockers, `activeContext.md`, `feedback.md`, and `git status`/`log` drift (capped at 4 KB). |
 | `init <dir> [--name "..."] [--force]` | Scaffolds the 8-file `memory-bank/` layout and lean project `AGENTS.md`. |
-| `migrate <dir> [--name "..."] [--dry-run]` | Losslessly upgrades a v1 10-file Memory Bank repo to v2 with full backup in `memory-bank/v1-backup/<timestamp>/`. |
 | `sync <dir>` | Discovers unindexed active tasks, reconciles statuses into `tasks/_index.md`, and recomputes phase summary counts. |
 | `check <dir> [--task <ID>]` | Enforces ID uniqueness, status parity, open `blocker` gate in `ISSUES.md`, dependency checks, and Git Checkpoint SHA on `Done` tasks. Exits `1` on errors. |
 | `add-idea <dir> "<text>" [--category <cat>]` | Appends a permanent sequential `I-NNN` entry verbatim to `ideas.md` (escapes `|` in table cells). |
@@ -171,7 +153,7 @@ memory-bank/
 │   └── mb.mjs                               # Zero-dependency Node.js CLI & hook runner
 ├── skills/
 │   ├── mb-init/
-│   │   ├── SKILL.md                         # Init & v1→v2 migration runbook
+│   │   ├── SKILL.md                         # Project initialization runbook
 │   │   └── references/
 │   │       └── project-agents-template.md   # Lean project AGENTS.md template (<= 120 lines)
 │   ├── mb-plan/
