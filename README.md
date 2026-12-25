@@ -98,9 +98,9 @@ This creates a lean project `AGENTS.md` (max 120 lines) plus the consolidated 8-
 CLI: node "/path/to/plugins/memory-bank/scripts/mb.mjs"
 
 ## Phase Summary
-| Phase | Done | In Progress | Blocked | Ready | Other | Total | State |
-|---|---:|---:|---:|---:|---:|---:|---|
-| E1 | 2 | 1 | 0 | 1 | 0 | 4 | Active |
+| Phase | Done | In Progress | Blocked | Ready | Other | Total | State  |
+|-------|-----:|------------:|--------:|------:|------:|------:|--------|
+| E1    |    2 |           1 |       0 |     1 |     0 |     4 | Active |
 
 ## Active Tasks
 - [E1.F1.T3] Session token refresh (In Progress) — tasks/E1/E1.F1.T3-token-refresh.md
@@ -116,36 +116,30 @@ a1b2c3d [E1.F1.T2] Add login route
 ```
 
 ### 2. Auto-Computed `tasks/_index.md`
-```markdown
-<!-- mb:summary:start -->
+`mb.mjs sync` updates the summary block automatically between `<!-- mb:summary:start -->` and `<!-- mb:summary:end -->` markers. Rendered preview:
+
 | Phase | Done | In Progress | Blocked | Ready | Other | Total | State |
 |---|---:|---:|---:|---:|---:|---:|---|
 | E1 | 2 | 1 | 0 | 1 | 0 | 4 | Active |
-<!-- mb:summary:end -->
-
-## Tasks
 
 | ID | Title | Phase | Status | Depends On | File |
 |---|---|---|---|---|---|
-| E1.F1.T1 | Auth schema | E1 | Done | - | tasks/E1/E1.F1.T1-schema.md |
-| E1.F1.T2 | Login route | E1 | Done | E1.F1.T1 | tasks/E1/E1.F1.T2-login.md |
-| E1.F1.T3 | Session token refresh | E1 | In Progress | E1.F1.T2 | tasks/E1/E1.F1.T3-token-refresh.md |
-```
+| E1.F1.T1 | Auth schema | E1 | Done | - | `tasks/E1/E1.F1.T1-schema.md` |
+| E1.F1.T2 | Login route | E1 | Done | E1.F1.T1 | `tasks/E1/E1.F1.T2-login.md` |
+| E1.F1.T3 | Session token refresh | E1 | In Progress | E1.F1.T2 | `tasks/E1/E1.F1.T3-token-refresh.md` |
 
 ### 3. 80% ASD-STE100 Task Summary
-```markdown
-### What changed
-We added refresh-token rotation in `src/auth/session.ts`. Commit: `d4e5f6a`.
-
-### How it was verified
-- `npm test -- session` passed (12/12 tests).
-- Senior Code Review found 0 critical issues and 1 minor edge case (fixed).
-- `mb.mjs check --task E1.F1.T3` passed with 0 blockers.
-
-### What is next
-- Phase `E1` progress: `3/4` tasks done.
-- Dispatch next `Ready` task: `E1.F2.T1` (route guards).
-```
+> **What changed**
+> We added refresh-token rotation in `src/auth/session.ts`. Commit: `d4e5f6a`.
+>
+> **How it was verified**
+> - `npm test -- session` passed (12/12 tests).
+> - Senior Code Review found 0 critical issues and 1 minor edge case (fixed).
+> - `mb.mjs check --task E1.F1.T3` passed with 0 blockers.
+>
+> **What is next**
+> - Phase `E1` progress: `3/4` tasks done.
+> - Dispatch next `Ready` task: `E1.F2.T1` (route guards).
 
 ---
 
