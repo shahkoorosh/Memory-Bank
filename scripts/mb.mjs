@@ -4,7 +4,6 @@
  * Subcommands:
  *   hook-session-start
  *   init <workspaceDir> [--name "Project Name"] [--force]
- *   migrate <workspaceDir> [--name "Project Name"] [--dry-run]
  *   check <workspaceDir> [--task <ID>]
  *   sync <workspaceDir>
  *   add-idea <workspaceDir> <verbatimText> [--category <cat>]
@@ -32,7 +31,11 @@ const AGENTS_TEMPLATE_PATH = path.join(
 const SUMMARY_START = '<!-- mb:summary:start -->';
 const SUMMARY_END = '<!-- mb:summary:end -->';
 const VALID_SEVERITIES = new Set(['blocker', 'should-fix', 'nice-to-have']);
-const LEGACY_FILES = ['projectbrief.md', 'productContext.md', 'systemPatterns.md', 'techContext.md', 'progress.md'];
+const ACTIVE_CONTEXT_MAX_LINES = 40;
+const ACTIVE_CONTEXT_MAX_CHARS = 1500;
+const FEEDBACK_MAX_ROWS = 40;
+const FEEDBACK_MAX_CHARS = 1500;
+const BRIEFING_MAX_CHARS = 4000;
 
 // ---------------------------------------------------------------------------
 // File & text helpers
@@ -504,8 +507,6 @@ function cmdHookSessionStart() {
             .join('\n')}`,
         );
       }
-    } else if (exists(path.join(mbDir, 'progress.md'))) {
-      sections.push(`## Legacy Progress (progress.md)\n${truncateText(readText(path.join(mbDir, 'progress.md')).trim(), 600)}`);
     }
 
     // 2. Open blockers / issues for active tasks
@@ -529,13 +530,13 @@ function cmdHookSessionStart() {
     // 3. Active context
     const activeCtxPath = path.join(mbDir, 'activeContext.md');
     if (exists(activeCtxPath)) {
-      sections.push(`## activeContext.md\n${truncateText(readText(activeCtxPath).trim(), 700)}`);
+      sections.push(`## activeContext.md\n${truncateText(readText(activeCtxPath).trim(), ACTIVE_CONTEXT_MAX_CHARS)}`);
     }
 
     // 4. Feedback (always included, capped safely at 1,500 chars)
     const feedbackPath = path.join(mbDir, 'feedback.md');
     if (exists(feedbackPath)) {
-      sections.push(`## feedback.md\n${truncateText(readText(feedbackPath).trim(), 1500)}`);
+      sections.push(`## feedback.md\n${truncateText(readText(feedbackPath).trim(), FEEDBACK_MAX_CHARS)}`);
     }
 
     // 5. Git drift
@@ -550,7 +551,7 @@ function cmdHookSessionStart() {
       }
     }
 
-    const briefing = truncateText(sections.join('\n\n'), 4000);
+    const briefing = truncateText(sections.join('\n\n'), BRIEFING_MAX_CHARS);
     process.stdout.write(
       JSON.stringify({
         injectSteps: [
@@ -637,194 +638,6 @@ function cmdInit(positional, flags) {
   if (skipped.length) console.log(`Skipped (already exists): ${skipped.join(', ')}`);
 }
 
-function copyDirRecursive(srcDir, dstDir, skipNames = new Set()) {
-  if (!isDir(srcDir)) return;
-  fs.mkdirSync(dstDir, { recursive: true });
-  for (const ent of fs.readdirSync(srcDir, { withFileTypes: true })) {
-    if (skipNames.has(ent.name)) continue;
-    const from = path.join(srcDir, ent.name);
-    const to = path.join(dstDir, ent.name);
-    if (ent.isDirectory()) {
-      copyDirRecursive(from, to, skipNames);
-    } else if (ent.isFile()) {
-      fs.copyFileSync(from, to);
-    }
-  }
-}
-
-function isLegacyAgentsFile(content) {
-  const lineCount = content.split('\n').length;
-  return (
-    content.includes("# Antigravity's Memory Bank") ||
-    content.includes('my memory resets completely between sessions') ||
-    (lineCount > 200 && content.includes('Memory Bank'))
-  );
-}
-
-function cmdMigrate(positional, flags) {
-  const workspaceDir = positional[0];
-  if (!workspaceDir) fail('Usage: mb.mjs migrate <workspaceDir> [--name "Project Name"] [--dry-run]');
-  const root = path.resolve(workspaceDir);
-  const mbDir = path.join(root, 'memory-bank');
-  if (!isDir(mbDir)) fail(`No memory-bank/ directory found at ${root}. Use "init" for new projects.`);
-
-  const name = typeof flags.name === 'string' && flags.name.trim() ? flags.name.trim() : path.basename(root);
-  const dryRun = Boolean(flags['dry-run']);
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const backupDir = path.join(mbDir, 'v1-backup', timestamp);
-
-  const hasLegacy = (f) => exists(path.join(mbDir, f));
-  const legacyBrief = hasLegacy('projectbrief.md');
-  const legacyProduct = hasLegacy('productContext.md');
-  const legacyPatterns = hasLegacy('systemPatterns.md');
-  const legacyTech = hasLegacy('techContext.md');
-  const legacyProgress = hasLegacy('progress.md');
-
-  const projectExists = exists(path.join(mbDir, 'project.md'));
-  const archExists = exists(path.join(mbDir, 'architecture.md'));
-  const rootAgentsPath = path.join(root, 'AGENTS.md');
-  const rootAgentsExists = exists(rootAgentsPath);
-  const rootAgentsLegacy = rootAgentsExists && isLegacyAgentsFile(readText(rootAgentsPath));
-
-  const actions = [];
-  actions.push(`Backup existing memory-bank/ (excluding v1-backup/) and root AGENTS.md -> memory-bank/v1-backup/${timestamp}/`);
-
-  if (!projectExists && (legacyBrief || legacyProduct)) {
-    const src = [legacyBrief && 'projectbrief.md', legacyProduct && 'productContext.md'].filter(Boolean).join(' + ');
-    actions.push(`Create project.md from ${src} and remove legacy file(s)`);
-  } else if (projectExists && (legacyBrief || legacyProduct)) {
-    actions.push('Leave existing project.md untouched (warn: legacy brief/product files still present)');
-  } else if (!projectExists) {
-    actions.push('Create starter project.md');
-  }
-
-  if (!archExists && (legacyPatterns || legacyTech)) {
-    const src = [legacyPatterns && 'systemPatterns.md', legacyTech && 'techContext.md'].filter(Boolean).join(' + ');
-    actions.push(`Create architecture.md from ${src} and remove legacy file(s)`);
-  } else if (archExists && (legacyPatterns || legacyTech)) {
-    actions.push('Leave existing architecture.md untouched (warn: legacy patterns/tech files still present)');
-  } else if (!archExists) {
-    actions.push('Create starter architecture.md');
-  }
-
-  if (legacyProgress) {
-    actions.push('Remove progress.md (backed up; tasks/_index.md now auto-computes rollups)');
-  }
-
-  const missingCore = [];
-  for (const rel of ['activeContext.md', 'decisionLog.md', 'feedback.md', 'ideas.md', 'ISSUES.md', 'tasks/_index.md']) {
-    if (!exists(path.join(mbDir, rel))) missingCore.push(rel);
-  }
-  if (missingCore.length) {
-    actions.push(`Create missing v2 file(s): ${missingCore.join(', ')}`);
-  }
-  actions.push('Sync tasks/_index.md to add auto-computed <!-- mb:summary --> rollups');
-
-  if (!rootAgentsExists) {
-    actions.push('Create lean v2 project AGENTS.md');
-  } else if (rootAgentsLegacy) {
-    actions.push(`Replace bloated legacy AGENTS.md with lean v2 template (original saved in v1-backup/${timestamp}/AGENTS.md)`);
-  } else {
-    actions.push('Leave existing lean/custom AGENTS.md untouched');
-  }
-
-  if (dryRun) {
-    console.log(`Dry run: planned migration for "${name}" at ${root}`);
-    for (const a of actions) console.log(`- ${a}`);
-    return;
-  }
-
-  // 1. Lossless backup
-  copyDirRecursive(mbDir, backupDir, new Set(['v1-backup']));
-  if (rootAgentsExists) {
-    fs.copyFileSync(rootAgentsPath, path.join(backupDir, 'AGENTS.md'));
-  }
-
-  // 2. Ensure tasks/archive exists
-  fs.mkdirSync(path.join(mbDir, 'tasks', 'archive'), { recursive: true });
-
-  // 3. Consolidate project.md
-  if (!projectExists && (legacyBrief || legacyProduct)) {
-    const parts = [`# ${name} — Project Overview`];
-    if (legacyBrief) {
-      parts.push(`\n## Project Brief\n\n${readText(path.join(mbDir, 'projectbrief.md')).trim()}`);
-    }
-    if (legacyProduct) {
-      parts.push(`\n## Product Context\n\n${readText(path.join(mbDir, 'productContext.md')).trim()}`);
-    }
-    writeText(path.join(mbDir, 'project.md'), `${parts.join('\n')}\n`);
-    if (legacyBrief) fs.rmSync(path.join(mbDir, 'projectbrief.md'), { force: true });
-    if (legacyProduct) fs.rmSync(path.join(mbDir, 'productContext.md'), { force: true });
-  } else if (!projectExists) {
-    writeText(
-      path.join(mbDir, 'project.md'),
-      `# ${name} — Project Overview\n\n## Goals\n- Define core project goals and success criteria.\n\n## Users\n- Define primary users.\n\n## Scope\n- In scope:\n- Out of scope (non-goals):\n`,
-    );
-  } else if (legacyBrief || legacyProduct) {
-    console.log('WARN: Existing project.md kept untouched; review/remove legacy projectbrief.md/productContext.md manually.');
-  }
-
-  // 4. Consolidate architecture.md
-  if (!archExists && (legacyPatterns || legacyTech)) {
-    const parts = [
-      `# ${name} — Architecture & Tech Context`,
-      '',
-      '> Split into `architecture/index.md` + topic files if this file exceeds 250 lines.',
-    ];
-    if (legacyPatterns) {
-      parts.push(`\n## System Patterns\n\n${readText(path.join(mbDir, 'systemPatterns.md')).trim()}`);
-    }
-    if (legacyTech) {
-      parts.push(`\n## Tech Context\n\n${readText(path.join(mbDir, 'techContext.md')).trim()}`);
-    }
-    writeText(path.join(mbDir, 'architecture.md'), `${parts.join('\n')}\n`);
-    if (legacyPatterns) fs.rmSync(path.join(mbDir, 'systemPatterns.md'), { force: true });
-    if (legacyTech) fs.rmSync(path.join(mbDir, 'techContext.md'), { force: true });
-  } else if (!archExists) {
-    writeText(
-      path.join(mbDir, 'architecture.md'),
-      `# ${name} — Architecture & Tech Context\n\n> Split into \`architecture/index.md\` + topic files if this file exceeds 250 lines.\n\n## Stack\n- Runtime / Language:\n- Frameworks / Libraries:\n- Storage / External Services:\n\n## Patterns & Boundaries\n- Key architectural decisions and module boundaries.\n\n## Constraints\n- Performance, security, or deployment constraints.\n`,
-    );
-  } else if (legacyPatterns || legacyTech) {
-    console.log('WARN: Existing architecture.md kept untouched; review/remove legacy systemPatterns.md/techContext.md manually.');
-  }
-
-  // 5. Retire progress.md (already backed up)
-  if (legacyProgress) {
-    fs.rmSync(path.join(mbDir, 'progress.md'), { force: true });
-  }
-
-  // 6. Create any missing v2 files
-  const defaults = {
-    'activeContext.md': `# Active Context\n\n> Keep this file under 40 lines. Cold-start pointer only.\n\n- **Current phase:** Migrated to Memory Bank v2\n- **Active task:** None\n- **Recent change:** Migrated from v1 layout (${todayIso()})\n- **Next step:** Review \`AGENTS.md\` and run \`mb.mjs check\`.\n`,
-    'decisionLog.md': `# Decision Log\n\nAppend-only ADRs. Mark superseded entries rather than deleting them.\n\n| Date | ID | Context | Decision | Alternatives Considered | Rationale | Related Task |\n|---|---|---|---|---|---|---|\n`,
-    'feedback.md': `# Feedback Log\n\nAlways read at session start. Keep <= 40 rows; consolidate older rows into \`tasks/archive/feedback-archive.md\`.\n\n| Date | Type | Note | Context / Task |\n|---|---|---|---|\n`,
-    'ideas.md': `# Ideas Backlog\n\nUser ideas captured verbatim via \`IDEA:\`. Permanent sequential IDs (\`I-001+\`).\n\n## Index\n\n| ID | Date | Summary | Category | Status | Related |\n|---|---|---|---|---|---|\n\n## Details\n`,
-    'ISSUES.md': `# Out-of-Scope Issues\n\nAppend-only quarantine for bugs/gaps spotted outside the active task. Checked at task start and close.\n`,
-    'tasks/_index.md': `# Tasks Index\n\n## Phase Summary\n\n${computeSummaryBlock([])}\n\n## Tasks\n\n| ID | Title | Phase | Status | Depends On | File |\n|---|---|---|---|---|---|\n`,
-  };
-  for (const [rel, content] of Object.entries(defaults)) {
-    const target = path.join(mbDir, rel);
-    if (!exists(target)) writeText(target, content);
-  }
-
-  // 7. Upgrade root AGENTS.md if missing or bloated legacy rule
-  const templateAgents = exists(AGENTS_TEMPLATE_PATH)
-    ? readText(AGENTS_TEMPLATE_PATH).replaceAll('{{PROJECT_NAME}}', name)
-    : `# ${name} — Project Guide\n`;
-  if (!rootAgentsExists) {
-    writeText(rootAgentsPath, templateAgents);
-  } else if (rootAgentsLegacy) {
-    writeText(rootAgentsPath, templateAgents);
-    console.log(`Replaced legacy AGENTS.md with lean v2 template. Move any custom project notes from memory-bank/v1-backup/${timestamp}/AGENTS.md into "Hard Conventions & Gotchas".`);
-  }
-
-  // 8. Sync tasks/_index.md to ensure <!-- mb:summary --> block and accurate rollups
-  cmdSync([root]);
-
-  console.log(`Migrated "${name}" to Memory Bank v2. Backup saved at memory-bank/v1-backup/${timestamp}/`);
-}
-
 function cmdSync(positional) {
   const workspaceDir = positional[0];
   if (!workspaceDir) fail('Usage: mb.mjs sync <workspaceDir>');
@@ -847,6 +660,13 @@ function cmdSync(positional) {
     const fullPath = path.join(mbDir, normalizedRel);
     if (!exists(fullPath)) return row;
     const meta = parseTaskFileMeta(fullPath);
+    if (meta.status) {
+      const prevLower = String(row.status ?? '').trim().toLowerCase();
+      const nextLower = meta.status.trim().toLowerCase();
+      if (prevLower === 'done' && nextLower !== 'done') {
+        console.log(`WARN: Task ${row.id} regressed from "Done" in tasks/_index.md to "${meta.status}" from ${normalizedRel}.`);
+      }
+    }
     return {
       ...row,
       title: row.title || meta.title,
@@ -891,18 +711,17 @@ function cmdCheck(positional, flags) {
   const warnings = [];
   const gitPresent = hasGitRepo(root);
 
-  // Legacy file tolerance (soft warnings only)
-  for (const lf of LEGACY_FILES) {
-    if (exists(path.join(mbDir, lf))) {
-      warnings.push(`Legacy file detected: memory-bank/${lf} (supported, consider consolidating).`);
-    }
-  }
-
   // Size / entry warnings
   const activeCtxPath = path.join(mbDir, 'activeContext.md');
   if (exists(activeCtxPath)) {
-    const count = readText(activeCtxPath).split('\n').length;
-    if (count > 40) warnings.push(`activeContext.md has ${count} lines (recommended max: 40).`);
+    const activeText = readText(activeCtxPath);
+    const count = activeText.split('\n').length;
+    if (count > ACTIVE_CONTEXT_MAX_LINES) {
+      warnings.push(`activeContext.md has ${count} lines (recommended max: ${ACTIVE_CONTEXT_MAX_LINES}).`);
+    }
+    if (activeText.length > ACTIVE_CONTEXT_MAX_CHARS) {
+      warnings.push(`activeContext.md has ${activeText.length} chars (session briefing truncates above ${ACTIVE_CONTEXT_MAX_CHARS}).`);
+    }
   }
   for (const docName of ['project.md', 'architecture.md']) {
     const docPath = path.join(mbDir, docName);
@@ -913,11 +732,17 @@ function cmdCheck(positional, flags) {
   }
   const feedbackPath = path.join(mbDir, 'feedback.md');
   if (exists(feedbackPath)) {
-    const fbRows = readText(feedbackPath)
+    const fbText = readText(feedbackPath);
+    const fbRows = fbText
       .split('\n')
       .map(splitMarkdownRow)
       .filter((cells) => cells && !isSeparatorRow(cells) && cells[0].toLowerCase() !== 'date');
-    if (fbRows.length > 40) warnings.push(`feedback.md has ${fbRows.length} entries (recommended max: 40; consolidate to archive).`);
+    if (fbRows.length > FEEDBACK_MAX_ROWS) {
+      warnings.push(`feedback.md has ${fbRows.length} entries (recommended max: ${FEEDBACK_MAX_ROWS}; consolidate to archive).`);
+    }
+    if (fbText.length > FEEDBACK_MAX_CHARS) {
+      warnings.push(`feedback.md has ${fbText.length} chars (session briefing truncates above ${FEEDBACK_MAX_CHARS}).`);
+    }
   }
 
   // Duplicate ID checks in decisionLog.md, ideas.md, ISSUES.md
@@ -969,7 +794,7 @@ function cmdCheck(positional, flags) {
     if (meta.status && meta.status.toLowerCase() !== stLower) {
       errors.push(`Status mismatch for ${r.id}: _index.md says "${r.status}", task file says "${meta.status}". Run mb.mjs sync.`);
     }
-    if (stLower === 'done' && gitPresent) {
+    if (stLower === 'done' && gitPresent && (!targetTaskId || r.id === targetTaskId)) {
       const cp = (meta.gitCheckpoint || '').trim();
       const validSha = /^[0-9a-f]{7,40}$/i.test(cp) || cp.toLowerCase() === 'non-git';
       if (!validSha) {
@@ -1178,9 +1003,6 @@ switch (cmd) {
   case 'init':
     cmdInit(positional, flags);
     break;
-  case 'migrate':
-    cmdMigrate(positional, flags);
-    break;
   case 'sync':
     cmdSync(positional);
     break;
@@ -1197,5 +1019,5 @@ switch (cmd) {
     cmdArchive(positional);
     break;
   default:
-    fail('Usage: mb.mjs <hook-session-start|init|migrate|sync|check|add-idea|add-issue|archive> ...');
+    fail('Usage: mb.mjs <hook-session-start|init|sync|check|add-idea|add-issue|archive> ...');
 }

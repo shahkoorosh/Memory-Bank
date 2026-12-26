@@ -59,9 +59,10 @@ test('static plugin validation and privacy hygiene', () => {
     assert.ok(/^description:/m.test(skillText), `missing description frontmatter in ${skillDir}`);
   }
 
-  // Ensure no hardcoded personal machine paths leak into the repo
+  // Ensure no hardcoded personal machine paths or personal migration commands leak into the public repo
   const textExts = new Set(['.md', '.json', '.mjs', '.js', '.yml', '.yaml']);
   const personalPathRe = /(?:Users[\\/]+Koorosh|Koorosh[\\/]+\.gemini)/i;
+  const privateMigrateRe = /(?:\bmigrate\b|v1-backup|legacy-v1)/i;
   const walk = (dir) => {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       if (ent.name === '.git' || ent.name === 'node_modules') continue;
@@ -70,6 +71,7 @@ test('static plugin validation and privacy hygiene', () => {
       else if (textExts.has(path.extname(ent.name)) && full !== __filename) {
         const txt = fs.readFileSync(full, 'utf8');
         assert.ok(!personalPathRe.test(txt), `personal path found in ${full}`);
+        assert.ok(!privateMigrateRe.test(txt), `private migration token found in ${full}`);
       }
     }
   };
@@ -228,50 +230,77 @@ test('full lifecycle works with spaces in path (init, sync, idea, issue, check, 
   }
 });
 
-test('migrate --dry-run and lossless v1 -> v2 upgrade', () => {
-  const dir = makeTempDir('mb-migrate-');
+test('sync warns when a Done row regresses to a non-Done status', () => {
+  const dir = makeTempDir('mb-sync-reg-');
   const mbDir = path.join(dir, 'memory-bank');
   try {
-    fs.mkdirSync(path.join(mbDir, 'tasks', 'E1'), { recursive: true });
+    assert.equal(runMb(['init', dir, '--name', 'RegTest']).status, 0);
+    const taskPath = path.join(mbDir, 'tasks', 'E1', 'E1.F1.T1-reg.md');
+    fs.mkdirSync(path.dirname(taskPath), { recursive: true });
     fs.writeFileSync(
-      path.join(dir, 'AGENTS.md'),
-      "# Antigravity's Memory Bank (Scalable Edition)\nI am Antigravity, my memory resets completely between sessions.\n",
+      taskPath,
+      '# [E1.F1.T1] Regression test\n\n- **Status:** In Progress\n- **Phase:** E1\n- **Depends on:** -\n- **Git Checkpoint:** -\n',
       'utf8',
     );
-    fs.writeFileSync(path.join(mbDir, 'projectbrief.md'), 'Brief verbatim.', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'productContext.md'), 'Product verbatim.', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'systemPatterns.md'), 'Patterns verbatim.', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'techContext.md'), 'Tech verbatim.', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'progress.md'), 'Old progress.', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'activeContext.md'), '# Active Context\nReady.\n', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'feedback.md'), '# Feedback\n| Date | Type | Note | Context |\n|---|---|---|---|\n', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'decisionLog.md'), '# Decisions\n| Date | ID | Context | Decision | Alternatives | Rationale | Related |\n|---|---|---|---|---|---|---|\n', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'ideas.md'), '# Ideas\n## Index\n| ID | Date | Summary | Category | Status | Related |\n|---|---|---|---|---|---|\n## Details\n', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'ISSUES.md'), '# Issues\n', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'tasks', 'E1', 'E1.F1.T1-old.md'), '# [E1.F1.T1] Old task\n\n- **Status:** In Progress\n- **Phase:** E1\n- **Depends on:** -\n', 'utf8');
-    fs.writeFileSync(path.join(mbDir, 'tasks', '_index.md'), '| ID | Title | Phase | Status | Depends On | File |\n|---|---|---|---|---|---|\n| E1.F1.T1 | Old task | E1 | In Progress | - | tasks/E1/E1.F1.T1-old.md |\n', 'utf8');
+    fs.writeFileSync(
+      path.join(mbDir, 'tasks', '_index.md'),
+      '# Tasks Index\n\n## Phase Summary\n\n<!-- mb:summary:start -->\n| Phase | Done | In Progress | Blocked | Ready | Other | Total | State |\n|---|---:|---:|---:|---:|---:|---:|---|\n| E1 | 1 | 0 | 0 | 0 | 0 | 1 | Complete |\n<!-- mb:summary:end -->\n\n## Tasks\n\n| ID | Title | Phase | Status | Depends On | File |\n|---|---|---|---|---|---|\n| E1.F1.T1 | Regression test | E1 | Done | - | tasks/E1/E1.F1.T1-reg.md |\n',
+      'utf8',
+    );
+    const res = runMb(['sync', dir]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.ok(res.stdout.includes('WARN: Task E1.F1.T1 regressed from "Done"'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
-    const dry = runMb(['migrate', dir, '--name', 'LegacyApp', '--dry-run']);
-    assert.equal(dry.status, 0, dry.stderr);
-    assert.ok(fs.existsSync(path.join(mbDir, 'projectbrief.md')));
-    assert.ok(!fs.existsSync(path.join(mbDir, 'project.md')));
+test('check --task scopes Git Checkpoint validation and aligns 1500-char limits', () => {
+  const dir = makeTempDir('mb-limits-');
+  const mbDir = path.join(dir, 'memory-bank');
+  const cfgPath = path.join(dir, 'no-strict.json');
+  try {
+    initGitRepo(dir);
+    assert.equal(runMb(['init', dir, '--name', 'LimitsTest']).status, 0);
 
-    const mig = runMb(['migrate', dir, '--name', 'LegacyApp']);
-    assert.equal(mig.status, 0, mig.stderr);
-    const proj = fs.readFileSync(path.join(mbDir, 'project.md'), 'utf8');
-    const arch = fs.readFileSync(path.join(mbDir, 'architecture.md'), 'utf8');
-    assert.ok(proj.includes('Brief verbatim.') && proj.includes('Product verbatim.'));
-    assert.ok(arch.includes('Patterns verbatim.') && arch.includes('Tech verbatim.'));
-    for (const oldFile of ['projectbrief.md', 'productContext.md', 'systemPatterns.md', 'techContext.md', 'progress.md']) {
-      assert.ok(!fs.existsSync(path.join(mbDir, oldFile)), `${oldFile} should be removed`);
-    }
-    const backupDirs = fs.readdirSync(path.join(mbDir, 'v1-backup'));
-    assert.equal(backupDirs.length, 1);
-    assert.ok(fs.existsSync(path.join(mbDir, 'v1-backup', backupDirs[0], 'AGENTS.md')));
+    const t1 = path.join(mbDir, 'tasks', 'E1', 'E1.F1.T1-done-no-sha.md');
+    const t2 = path.join(mbDir, 'tasks', 'E1', 'E1.F1.T2-active.md');
+    fs.mkdirSync(path.dirname(t1), { recursive: true });
+    fs.writeFileSync(
+      t1,
+      '# [E1.F1.T1] Historical done task\n\n- **Status:** Done\n- **Phase:** E1\n- **Depends on:** -\n- **Git Checkpoint:** -\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      t2,
+      '# [E1.F1.T2] Current task\n\n- **Status:** In Progress\n- **Phase:** E1\n- **Depends on:** -\n- **Git Checkpoint:** -\n',
+      'utf8',
+    );
+    assert.equal(runMb(['sync', dir]).status, 0);
 
-    const check = runMb(['check', dir]);
-    assert.equal(check.status, 0, check.stderr);
-    assert.ok(check.stdout.includes('Check PASSED (0 errors, 0 warning(s)).'));
+    const fullCheck = runMb(['check', dir]);
+    assert.equal(fullCheck.status, 1);
+    assert.ok(fullCheck.stderr.includes('E1.F1.T1'));
+
+    const scopedCheck = runMb(['check', dir, '--task', 'E1.F1.T2']);
+    assert.equal(scopedCheck.status, 0, scopedCheck.stderr);
+
+    const longLine = 'Context detail '.repeat(72); // ~1080 chars
+    fs.writeFileSync(path.join(mbDir, 'activeContext.md'), `# Active Context\n\n${longLine}END_MARKER\n`, 'utf8');
+    const checkOk = runMb(['check', dir, '--task', 'E1.F1.T2']);
+    assert.equal(checkOk.status, 0, checkOk.stderr);
+    assert.ok(!checkOk.stdout.includes('chars (session briefing truncates'));
+
+    const hookOut = runHook({ workspacePaths: [dir], cwd: dir }, { MB_CONFIG_PATH: cfgPath });
+    const msg = hookOut.injectSteps[0].systemMessage.systemMessage;
+    assert.ok(msg.includes('END_MARKER'), 'activeContext.md under 1500 chars should not be truncated');
+
+    fs.writeFileSync(path.join(mbDir, 'activeContext.md'), `# Active Context\n\n${'a'.repeat(1600)}\n`, 'utf8');
+    fs.writeFileSync(path.join(mbDir, 'feedback.md'), `# Feedback\n\n| Date | Type | Note | Context |\n|---|---|---|---|\n| 2026-01-01 | note | ${'f'.repeat(1600)} | - |\n`, 'utf8');
+    const checkWarn = runMb(['check', dir, '--task', 'E1.F1.T2']);
+    assert.equal(checkWarn.status, 0, checkWarn.stderr);
+    assert.ok(checkWarn.stdout.includes('activeContext.md has'));
+    assert.ok(checkWarn.stdout.includes('feedback.md has'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
